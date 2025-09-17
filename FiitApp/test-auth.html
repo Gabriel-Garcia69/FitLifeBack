@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test Auth - FitLife</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        
+        .container {
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.1);
+            width: 100%;
+            max-width: 400px;
+            overflow: hidden;
+        }
+        
+        .tabs {
+            display: flex;
+            background: #f8f9fa;
+            border-bottom: 2px solid #e9ecef;
+        }
+        
+        .tab {
+            flex: 1;
+            padding: 15px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: 600;
+            color: #6c757d;
+        }
+        
+        .tab.active {
+            color: #667eea;
+            border-bottom: 3px solid #667eea;
+            background: white;
+        }
+        
+        .form-container {
+            padding: 30px;
+        }
+        
+        .form {
+            display: none;
+        }
+        
+        .form.active {
+            display: block;
+        }
+        
+        h2 {
+            text-align: center;
+            margin-bottom: 20px;
+            color: #333;
+        }
+        
+        .form-group {
+            margin-bottom: 20px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 600;
+            color: #555;
+        }
+        
+        input {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e9ecef;
+            border-radius: 5px;
+            font-size: 16px;
+            transition: border-color 0.3s ease;
+        }
+        
+        input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        
+        button {
+            width: 100%;
+            padding: 12px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.3s ease;
+        }
+        
+        button:hover {
+            background: #5a67d8;
+        }
+        
+        .result {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 5px;
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        
+        .success {
+            color: #28a745;
+            font-weight: 600;
+        }
+        
+        .error {
+            color: #dc3545;
+            font-weight: 600;
+        }
+        
+        .token-display {
+            word-break: break-all;
+            font-size: 12px;
+            background: #f1f3f4;
+            padding: 10px;
+            border-radius: 5px;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="tabs">
+            <div class="tab active" onclick="showTab('register')">Registro</div>
+            <div class="tab" onclick="showTab('login')">Login</div>
+            <div class="tab" onclick="showTab('profile')">Perfil</div>
+        </div>
+        
+        <div class="form-container">
+            <!-- FORMULARIO DE REGISTRO -->
+            <div class="form active" id="register-form">
+                <h2>Registrarse</h2>
+                <div class="form-group">
+                    <label for="register-email">Email:</label>
+                    <input type="email" id="register-email" placeholder="tu@email.com">
+                </div>
+                <div class="form-group">
+                    <label for="register-password">Contraseña:</label>
+                    <input type="password" id="register-password" placeholder="Mínimo 6 caracteres">
+                </div>
+                <div class="form-group">
+                    <label for="register-fullname">Nombre completo:</label>
+                    <input type="text" id="register-fullname" placeholder="Tu nombre">
+                </div>
+                <button onclick="register()">Registrarse</button>
+                <div class="result" id="register-result"></div>
+            </div>
+            
+            <!-- FORMULARIO DE LOGIN -->
+            <div class="form" id="login-form">
+                <h2>Iniciar Sesión</h2>
+                <div class="form-group">
+                    <label for="login-email">Email:</label>
+                    <input type="email" id="login-email" placeholder="tu@email.com">
+                </div>
+                <div class="form-group">
+                    <label for="login-password">Contraseña:</label>
+                    <input type="password" id="login-password" placeholder="Tu contraseña">
+                </div>
+                <button onclick="login()">Iniciar Sesión</button>
+                <div class="result" id="login-result"></div>
+            </div>
+            
+            <!-- FORMULARIO DE PERFIL -->
+            <div class="form" id="profile-form">
+                <h2>Mi Perfil</h2>
+                <button onclick="getProfile()">Obtener Perfil</button>
+                <div class="result" id="profile-result"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentToken = localStorage.getItem('authToken');
+        
+        function showTab(tabName) {
+            // Ocultar todos los forms
+            document.querySelectorAll('.form').forEach(form => {
+                form.classList.remove('active');
+            });
+            
+            // Mostrar el form seleccionado
+            document.getElementById(tabName + '-form').classList.add('active');
+            
+            // Actualizar tabs
+            document.querySelectorAll('.tab').forEach(tab => {
+                tab.classList.remove('active');
+            });
+            document.querySelector(`.tab:nth-child(${tabName === 'register' ? 1 : tabName === 'login' ? 2 : 3})`).classList.add('active');
+        }
+        
+        async function register() {
+            const email = document.getElementById('register-email').value;
+            const password = document.getElementById('register-password').value;
+            const fullName = document.getElementById('register-fullname').value;
+            
+            const resultDiv = document.getElementById('register-result');
+            resultDiv.innerHTML = 'Procesando...';
+            
+            try {
+                const response = await fetch('http://localhost:3001/auth/register', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ email, password, fullName })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    resultDiv.innerHTML = `<span class="success">✅ ${data.message}</span>`;
+                    // Auto-llenar login después del registro
+                    document.getElementById('login-email').value = email;
+                    document.getElementById('login-password').value = password;
+                    showTab('login');
+                } else {
+                    resultDiv.innerHTML = `<span class="error">❌ ${data.message}</span>`;
+                }
+            } catch (error) {
+                resultDiv.innerHTML = `<span class="error">❌ Error de conexión: ${error.message}</span>`;
+            }
+        }
+        
+        async function login() {
+            const email = document.getElementById('login-email').value;
+            const password = document.getElementById('login-password').value;
+            
+            const resultDiv = document.getElementById('login-result');
+            resultDiv.innerHTML = 'Procesando...';
+            
+            try {
+                const response = await fetch('http://localhost:3001/auth/login', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ email, password })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    currentToken = data.data.session.access_token;
+                    localStorage.setItem('authToken', currentToken);
+                    
+                    resultDiv.innerHTML = `
+                        <span class="success">✅ ${data.message}</span>
+                        <div class="token-display">Token: ${currentToken.substring(0, 50)}...</div>
+                    `;
+                    showTab('profile');
+                } else {
+                    resultDiv.innerHTML = `<span class="error">❌ ${data.message}</span>`;
+                }
+            } catch (error) {
+                resultDiv.innerHTML = `<span class="error">❌ Error de conexión: ${error.message}</span>`;
+            }
+        }
+        
+        async function getProfile() {
+            const resultDiv = document.getElementById('profile-result');
+            
+            if (!currentToken) {
+                resultDiv.innerHTML = '<span class="error">❌ No hay token. Primero inicia sesión.</span>';
+                return;
+            }
+            
+            resultDiv.innerHTML = 'Cargando perfil...';
+            
+            try {
+                const response = await fetch('http://localhost:3001/auth/profile', {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${currentToken}`
+                    }
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    resultDiv.innerHTML = `
+                        <span class="success">✅ Perfil obtenido correctamente</span>
+                        <pre>${JSON.stringify(data.data, null, 2)}</pre>
+                    `;
+                } else {
+                    resultDiv.innerHTML = `<span class="error">❌ ${data.message}</span>`;
+                }
+            } catch (error) {
+                resultDiv.innerHTML = `<span class="error">❌ Error de conexión: ${error.message}</span>`;
+            }
+        }
+        
+        // Auto-seleccionar login si hay token guardado
+        if (currentToken) {
+            showTab('profile');
+        }
+    </script>
+</body>
+</html>
