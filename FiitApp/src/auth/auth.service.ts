@@ -1,17 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { SupabaseService } from '../config/supabase.config';
 import type { User } from '@supabase/supabase-js';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 
 @Injectable()
 export class AuthService {
   constructor(private supabaseService: SupabaseService) {}
 
-  // REGISTRO de usuario
   async register(registerDto: { email: string; password: string; fullName: string }) {
     const { email, password, fullName } = registerDto;
 
     try {
-      // 1. Crear usuario en Auth de Supabase
       const { data: authData, error: authError } = 
         await this.supabaseService.client.auth.signUp({
           email,
@@ -27,7 +26,6 @@ export class AuthService {
         throw new Error(`Error en registro: ${authError.message}`);
       }
 
-      // 2. Verificar que user no sea null antes de usarlo
       if (authData.user) {
         try {
           const { error: userError } = 
@@ -61,7 +59,6 @@ export class AuthService {
     }
   }
 
-  // LOGIN de usuario
   async login(loginDto: { email: string; password: string }) {
     const { email, password } = loginDto;
 
@@ -82,7 +79,6 @@ export class AuthService {
     }
   }
 
-  // LOGOUT de usuario
   async logout() {
     try {
       const { error } = await this.supabaseService.client.auth.signOut();
@@ -97,7 +93,6 @@ export class AuthService {
     }
   }
 
-  // OBTENER USUARIO ACTUAL
   async getCurrentUser(user: User) {
     try {
       console.log('Usuario recibido en servicio:', user);
@@ -106,7 +101,6 @@ export class AuthService {
         throw new Error('Usuario no autenticado');
       }
 
-      // Primero intentar obtener de la tabla users
       try {
         const { data: userData, error: userError } = await this.supabaseService.client
           .from('users')
@@ -121,7 +115,6 @@ export class AuthService {
         console.warn('No se pudo obtener datos de tabla users:', dbError.message);
       }
 
-      // Si no hay datos en tabla users, usar datos del token con valores por defecto
       return {
         id: user.id,
         email: user.email || 'sin-email@ejemplo.com',
@@ -135,7 +128,6 @@ export class AuthService {
     }
   }
 
-  // VERIFICAR SESIÓN
   async verifySession(accessToken: string) {
     try {
       const { data: { user }, error } = await this.supabaseService.client.auth.getUser(accessToken);
@@ -144,7 +136,6 @@ export class AuthService {
         throw new Error(`Sesión inválida: ${error.message}`);
       }
 
-      // Validar que user no sea null
       if (!user) {
         throw new Error('Usuario no encontrado en la sesión');
       }
@@ -155,7 +146,6 @@ export class AuthService {
     }
   }
 
-  // OBTENER USUARIO DESDE TOKEN
   async getCurrentUserFromToken(accessToken: string) {
     try {
       const { data: { user }, error } = await this.supabaseService.client.auth.getUser(accessToken);
@@ -164,12 +154,10 @@ export class AuthService {
         throw new Error(`Error obteniendo usuario: ${error.message}`);
       }
 
-      // Validar que user no sea null
       if (!user) {
         throw new Error('Usuario no encontrado');
       }
 
-      // Intentar obtener info adicional de la tabla users
       try {
         const { data: userData, error: dbError } = await this.supabaseService.client
           .from('users')
@@ -184,7 +172,6 @@ export class AuthService {
         console.warn('No se pudo obtener datos adicionales de la tabla users:', dbError.message);
       }
 
-      // Retornar datos básicos de auth
       return {
         id: user.id,
         email: user.email || 'sin-email@ejemplo.com',
@@ -197,17 +184,79 @@ export class AuthService {
     }
   }
 
-  // ACTUALIZAR PERFIL
-  async updateProfile(userId: string, updates: any) {
+  async updateProfile(userId: string, updateProfileDto: UpdateProfileDto) {
     try {
-      // Validar que userId no esté vacío
       if (!userId) {
         throw new Error('ID de usuario no proporcionado');
       }
 
+      const updateData: any = {
+        updated_at: new Date().toISOString()
+      };
+
+      if (updateProfileDto.fullName !== undefined) {
+        updateData.full_name = updateProfileDto.fullName;
+      }
+      if (updateProfileDto.age !== undefined) {
+        updateData.age = updateProfileDto.age;
+      }
+      if (updateProfileDto.weight !== undefined) {
+        updateData.weight = updateProfileDto.weight;
+      }
+      if (updateProfileDto.height !== undefined) {
+        updateData.height = updateProfileDto.height;
+      }
+      if (updateProfileDto.fitnessLevel !== undefined) {
+        updateData.fitness_level = updateProfileDto.fitnessLevel;
+      }
+      if (updateProfileDto.goals !== undefined) {
+        updateData.goals = updateProfileDto.goals;
+      }
+
+      if (updateProfileDto.gender !== undefined) {
+        updateData.gender = updateProfileDto.gender;
+      }
+
+      console.log('Datos a actualizar:', updateData);
+
+      const { data: existingUser, error: checkError } = await this.supabaseService.client
+        .from('users')
+        .select('id')
+        .eq('id', userId)
+        .single();
+
+      if (checkError && checkError.code === 'PGRST116') {
+        const { data: newUser, error: createError } = await this.supabaseService.client
+          .from('users')
+          .insert([{
+            id: userId,
+            email: 'temp@ejemplo.com', 
+            ...updateData
+          }])
+          .select()
+          .single();
+
+        if (createError) {
+          throw new Error(`Error creando perfil de usuario: ${createError.message}`);
+        }
+
+        return {
+          id: newUser.id,
+          email: newUser.email,
+          full_name: newUser.full_name,
+          age: newUser.age,
+          weight: newUser.weight,
+          height: newUser.height,
+          fitness_level: newUser.fitness_level,
+          goals: newUser.goals,
+          gender: newUser.gender, 
+          updated_at: newUser.updated_at
+        };
+      }
+
       const { data, error } = await this.supabaseService.client
         .from('users')
-        .update(updates)
+        .update(updateData)
         .eq('id', userId)
         .select()
         .single();
@@ -216,13 +265,25 @@ export class AuthService {
         throw new Error(`Error actualizando perfil: ${error.message}`);
       }
 
-      return data;
+      return {
+        id: data.id,
+        email: data.email,
+        full_name: data.full_name,
+        age: data.age,
+        weight: data.weight,
+        height: data.height,
+        fitness_level: data.fitness_level,
+        goals: data.goals,
+        gender: data.gender, 
+        updated_at: data.updated_at
+      };
+
     } catch (error) {
+      console.error('Error en updateProfile:', error.message);
       throw new Error(`Error actualizando perfil: ${error.message}`);
     }
   }
 
-  // MÉTODO AUXILIAR PARA VALIDAR USUARIO
   private validateUserExists(user: any): user is NonNullable<typeof user> {
     return user !== null && user !== undefined;
   }

@@ -1,8 +1,9 @@
-import { Controller, Post, Body, Get, Req, UsePipes, ValidationPipe, UseGuards } from '@nestjs/common';
+import { Controller, Post, Body, Get, Req, UsePipes, ValidationPipe, UseGuards, Put } from '@nestjs/common';
 import type { Request } from 'express';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 import { JwtAuthGuard } from './guards/jwt.guard';
 import type { RequestWithUser } from '../common/interfaces/request-with-user.interface';
 
@@ -63,7 +64,7 @@ export class AuthController {
     }
   }
 
-    @Get('profile')
+  @Get('profile')
   @UseGuards(JwtAuthGuard)
   async getProfile(@Req() request: RequestWithUser) {
     try {
@@ -102,6 +103,32 @@ export class AuthController {
           full_name: request.user.user_metadata?.full_name || 'Usuario',
           created_at: request.user.created_at || new Date().toISOString()
         }
+      };
+    } catch (error) {
+      return {
+        success: false,
+        message: error.message
+      };
+    }
+  }
+
+  @Put('profile')
+  @UseGuards(JwtAuthGuard)
+  @UsePipes(new ValidationPipe({ whitelist: true }))
+  async updateProfile(
+    @Req() request: RequestWithUser,
+    @Body() updateProfileDto: UpdateProfileDto
+  ) {
+    try {
+      if (!request.user) {
+        throw new Error('Usuario no autenticado');
+      }
+
+      const result = await this.authService.updateProfile(request.user.id, updateProfileDto);
+      return {
+        success: true,
+        message: 'Perfil actualizado exitosamente',
+        data: result
       };
     } catch (error) {
       return {
