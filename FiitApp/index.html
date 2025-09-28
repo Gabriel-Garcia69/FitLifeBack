@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FitLife - Interfaz de Prueba</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .hidden { display: none; }
+        .step { display: none; }
+        .step.active { display: block; }
+        .json-display { 
+            background: #1e293b; 
+            color: #e2e8f0; 
+            font-family: 'Courier New', monospace; 
+            padding: 1rem; 
+            border-radius: 0.5rem; 
+            white-space: pre-wrap; 
+            max-height: 300px; 
+            overflow-y: auto; 
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div class="container mx-auto px-4 py-8 max-w-4xl">
+        <!-- Header -->
+        <div class="text-center mb-8">
+            <h1 class="text-4xl font-bold text-gray-800 mb-2">💪 FitLife - Prueba Completa</h1>
+            <p class="text-gray-600">Flujo completo: Registro → Login → Perfil → Rutinas</p>
+        </div>
+
+        <!-- Progress Bar -->
+        <div class="mb-8">
+            <div class="flex items-center justify-between">
+                <div class="flex-1 border-t-2 border-gray-300"></div>
+                <div id="step1-indicator" class="flex items-center justify-center w-10 h-10 border-2 border-blue-500 bg-blue-500 text-white rounded-full">1</div>
+                <div class="flex-1 border-t-2 border-gray-300"></div>
+                <div id="step2-indicator" class="flex items-center justify-center w-10 h-10 border-2 border-gray-300 text-gray-300 rounded-full">2</div>
+                <div class="flex-1 border-t-2 border-gray-300"></div>
+                <div id="step3-indicator" class="flex items-center justify-center w-10 h-10 border-2 border-gray-300 text-gray-300 rounded-full">3</div>
+                <div class="flex-1 border-t-2 border-gray-300"></div>
+                <div id="step4-indicator" class="flex items-center justify-center w-10 h-10 border-2 border-gray-300 text-gray-300 rounded-full">4</div>
+                <div class="flex-1 border-t-2 border-gray-300"></div>
+            </div>
+            <div class="flex justify-between text-sm text-gray-600 mt-2">
+                <span>Registro</span>
+                <span>Login</span>
+                <span>Perfil</span>
+                <span>Rutinas</span>
+            </div>
+        </div>
+
+        <!-- Configuration -->
+        <div class="bg-white rounded-lg shadow-md p-6 mb-6">
+            <h2 class="text-xl font-semibold mb-4">⚙️ Configuración</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">URL del Backend:</label>
+                    <input id="apiUrl" type="text" value="http://localhost:3001" 
+                           class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Token Actual:</label>
+                    <input id="currentToken" type="text" readonly placeholder="Se llenará automáticamente tras login"
+                           class="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50 text-sm">
+                </div>
+            </div>
+        </div>
+
+        <!-- Step 1: Registro -->
+        <div id="step1" class="step active bg-white rounded-lg shadow-md p-6 mb-6">
+            <h2 class="text-2xl font-semibold mb-4">🔐 Paso 1: Registro de Usuario</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                    <div class="mb-4">
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Email:</label>
+                        <input id="registerEmail" type="email" value="test@fitlife.com" 
+                               class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div class="mb-4">
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Contraseña:</label>
+                        <input id="registerPassword" type="password" value="Password123" 
+                               class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div class="mb-4">
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Nombre Completo:</label>
+                        <input id="registerFullName" type="text" value="Usuario Test" 
+                               class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <button onclick="register()" class="w-full bg-blue-500 text-white py-2 px-4 rounded-md hover:bg-blue-600 transition-colors">
+                        📝 Registrarse
+                    </button>
+                </div>
+                <div>
+                    <h3 class="text-lg font-medium mb-2">Respuesta del servidor:</h3>
+                    <div id="registerResponse" class="json-display">Aquí aparecerá la respuesta...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Step 2: Login -->
+        <div id="step2" class="step bg-white rounded-lg shadow-md p-6 mb-6">
+            <h2 class="text-2xl font-semibold mb-4">🚪 Paso 2: Inicio de Sesión</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                    <div class="mb-4">
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Email:</label>
+                        <input id="loginEmail" type="email" value="test@fitlife.com" 
+                               class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div class="mb-4">
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Contraseña:</label>
+                        <input id="loginPassword" type="password" value="Password123" 
+                               class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <button onclick="login()" class="w-full bg-green-500 text-white py-2 px-4 rounded-md hover:bg-green-600 transition-colors">
+                        🔑 Iniciar Sesión
+                    </button>
+                </div>
+                <div>
+                    <h3 class="text-lg font-medium mb-2">Respuesta del servidor:</h3>
+                    <div id="loginResponse" class="json-display">Aquí aparecerá la respuesta...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Step 3: Perfil -->
+        <div id="step3" class="step bg-white rounded-lg shadow-md p-6 mb-6">
+            <h2 class="text-2xl font-semibold mb-4">👤 Paso 3: Completar Perfil</h2>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Nombre:</label>
+                            <input id="profileFullName" type="text" value="Juan Pérez" 
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Edad:</label>
+                            <input id="profileAge" type="number" value="25" min="13" max="100"
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Peso (kg):</label>
+                            <input id="profileWeight" type="number" value="70.5" step="0.1"
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Altura (cm):</label>
+                            <input id="profileHeight" type="number" value="175"
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Género:</label>
+                            <select id="profileGender" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <option value="male">Masculino</option>
+                                <option value="female">Femenino</option>
+                                <option value="other">Otro</option>
+                                <option value="prefer_not_to_say">Prefiero no decir</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Nivel de Fitness:</label>
+                            <select id="profileFitnessLevel" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <option value="beginner">Principiante</option>
+                                <option value="intermediate">Intermedio</option>
+                                <option value="advanced">Avanzado</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mb-4">
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Objetivos:</label>
+                        <div class="space-y-2">
+                            <label class="flex items-center">
+                                <input type="checkbox" value="lose_weight" class="mr-2 profile-goal"> Perder peso
+                            </label>
+                            <label class="flex items-center">
+                                <input type="checkbox" value="build_muscle" class="mr-2 profile-goal" checked> Ganar músculo
+                            </label>
+                            <label class="flex items-center">
+                                <input type="checkbox" value="improve_endurance" class="mr-2 profile-goal"> Mejorar resistencia
+                            </label>
+                            <label class="flex items-center">
+                                <input type="checkbox" value="get_stronger" class="mr-2 profile-goal"> Ganar fuerza
+                            </label>
+                            <label class="flex items-center">
+                                <input type="checkbox" value="tone_muscle" class="mr-2 profile-goal"> Tonificar
+                            </label>
+                        </div>
+                    </div>
+                    <div class="space-y-2">
+                        <button onclick="getProfile()" class="w-full bg-yellow-500 text-white py-2 px-4 rounded-md hover:bg-yellow-600 transition-colors">
+                            👁️ Ver Perfil Actual
+                        </button>
+                        <button onclick="updateProfile()" class="w-full bg-purple-500 text-white py-2 px-4 rounded-md hover:bg-purple-600 transition-colors">
+                            💾 Actualizar Perfil
+                        </button>
+                    </div>
+                </div>
+                <div>
+                    <h3 class="text-lg font-medium mb-2">Respuesta del servidor:</h3>
+                    <div id="profileResponse" class="json-display">Aquí aparecerá la respuesta...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Step 4: Rutinas -->
+        <div id="step4" class="step bg-white rounded-lg shadow-md p-6 mb-6">
+            <h2 class="text-2xl font-semibold mb-4">💪 Paso 4: Gestión de Rutinas</h2>
+            
+            <!-- Catálogo de Planes -->
+            <div class="mb-8">
+                <h3 class="text-xl font-medium mb-4">📋 Catálogo de Planes</h3>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div>
+                        <div class="space-y-2 mb-4">
+                            <button onclick="getPlansImproved()" class="w-full bg-blue-500 text-white py-2 px-4 rounded-md hover:bg-blue-600 transition-colors">
+                                📋 Ver Catálogo con Botones
+                            </button>
+                            <button onclick="getPlansFiltered()" class="w-full bg-cyan-500 text-white py-2 px-4 rounded-md hover:bg-cyan-600 transition-colors">
+                                🔍 Filtrar Planes (Principiante)
+                            </button>
+                        </div>
+                        
+                        <!-- Lista mejorada de planes -->
+                        <div id="plansList" class="space-y-4 mb-4">
+                            <!-- Aquí se llenarán los planes con botones -->
+                        </div>
+
+                        <!-- Métodos antiguos para compatibilidad -->
+                        <div class="border-t pt-4">
+                            <h5 class="text-sm font-medium text-gray-600 mb-2">Método manual (antiguo):</h5>
+                            <div class="mb-2">
+                                <div class="flex gap-2">
+                                    <input id="planIdInput" type="text" placeholder="ID del plan para ver detalles" 
+                                           class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm">
+                                    <button onclick="getPlanDetails()" class="bg-indigo-500 text-white px-3 py-2 rounded-md hover:bg-indigo-600 transition-colors text-sm">
+                                        👁️ Ver
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="mb-2">
+                                <div class="flex gap-2">
+                                    <input id="assignPlanId" type="text" placeholder="ID del plan a asignar" 
+                                           class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm">
+                                    <button onclick="assignPlan()" class="bg-green-500 text-white px-3 py-2 rounded-md hover:bg-green-600 transition-colors text-sm">
+                                        ✅ Asignar
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div>
+                        <h4 class="text-lg font-medium mb-2">Respuesta - Planes:</h4>
+                        <div id="plansResponse" class="json-display">Aquí aparecerá la respuesta...</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Mis Rutinas -->
+            <div class="mb-8">
+                <h3 class="text-xl font-medium mb-4">🏋️ Mis Rutinas</h3>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div>
+                        <div class="space-y-2 mb-4">
+                            <button onclick="getMyWorkouts()" class="w-full bg-orange-500 text-white py-2 px-4 rounded-md hover:bg-orange-600 transition-colors">
+                                📱 Ver Mis Rutinas
+                            </button>
+                        </div>
+                        <div class="mb-4">
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Ver rutina de hoy:</label>
+                            <div class="flex gap-2">
+                                <input id="workoutIdInput" type="text" placeholder="ID de tu rutina" 
+                                       class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <button onclick="getTodayWorkout()" class="bg-red-500 text-white px-4 py-2 rounded-md hover:bg-red-600 transition-colors">
+                                    💪 Hoy
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    <div>
+                        <h4 class="text-lg font-medium mb-2">Respuesta - Mis Rutinas:</h4>
+                        <div id="workoutsResponse" class="json-display">Aquí aparecerá la respuesta...</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Funciones Futuras -->
+            <div>
+                <h3 class="text-xl font-medium mb-4">🚧 Funciones en Desarrollo</h3>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div>
+                        <div class="space-y-2">
+                            <button onclick="generateWorkout()" class="w-full bg-gray-500 text-white py-2 px-4 rounded-md hover:bg-gray-600 transition-colors">
+                                🤖 Generar Rutina Personalizada
+                            </button>
+                            <button onclick="updateProgress()" class="w-full bg-gray-500 text-white py-2 px-4 rounded-md hover:bg-gray-600 transition-colors">
+                                📊 Actualizar Progreso
+                            </button>
+                        </div>
+                    </div>
+                    <div>
+                        <h4 class="text-lg font-medium mb-2">Respuesta - Desarrollo:</h4>
+                        <div id="devResponse" class="json-display">Aquí aparecerá la respuesta...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Navigation -->
+        <div class="flex justify-between mt-8">
+            <button onclick="previousStep()" class="bg-gray-500 text-white px-6 py-2 rounded-md hover:bg-gray-600 transition-colors">
+                ← Anterior
+            </button>
+            <button onclick="nextStep()" class="bg-blue-500 text-white px-6 py-2 rounded-md hover:bg-blue-600 transition-colors">
+                Siguiente →
+            </button>
+        </div>
+    </div>
+
+    <script>
+        let currentStep = 1;
+        let token = '';
+
+        // Utility functions
+        function getApiUrl() {
+            return document.getElementById('apiUrl').value;
+        }
+
+        function updateToken(newToken) {
+            token = newToken;
+            document.getElementById('currentToken').value = newToken;
+        }
+
+        function displayResponse(elementId, response) {
+            document.getElementById(elementId).textContent = JSON.stringify(response, null, 2);
+        }
+
+        function updateStepIndicator(step) {
+            // Reset all indicators
+            for (let i = 1; i <= 4; i++) {
+                const indicator = document.getElementById(`step${i}-indicator`);
+                if (i <= step) {
+                    indicator.className = 'flex items-center justify-center w-10 h-10 border-2 border-blue-500 bg-blue-500 text-white rounded-full';
+                } else {
+                    indicator.className = 'flex items-center justify-center w-10 h-10 border-2 border-gray-300 text-gray-300 rounded-full';
+                }
+            }
+        }
+
+        // Navigation
+        function nextStep() {
+            if (currentStep < 4) {
+                document.getElementById(`step${currentStep}`).classList.remove('active');
+                currentStep++;
+                document.getElementById(`step${currentStep}`).classList.add('active');
+                updateStepIndicator(currentStep);
+            }
+        }
+
+        function previousStep() {
+            if (currentStep > 1) {
+                document.getElementById(`step${currentStep}`).classList.remove('active');
+                currentStep--;
+                document.getElementById(`step${currentStep}`).classList.add('active');
+                updateStepIndicator(currentStep);
+            }
+        }
+
+        // Step 1: Register
+        async function register() {
+            const email = document.getElementById('registerEmail').value;
+            const password = document.getElementById('registerPassword').value;
+            const fullName = document.getElementById('registerFullName').value;
+
+            try {
+                const response = await fetch(`${getApiUrl()}/auth/register`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        email,
+                        password,
+                        fullName
+                    })
+                });
+
+                const data = await response.json();
+                displayResponse('registerResponse', data);
+
+                if (data.success) {
+                    // Auto-fill login form
+                    document.getElementById('loginEmail').value = email;
+                    document.getElementById('loginPassword').value = password;
+                    alert('✅ Registro exitoso! Pasando al login...');
+                    nextStep();
+                }
+            } catch (error) {
+                displayResponse('registerResponse', { error: error.message });
+            }
+        }
+
+        // Step 2: Login
+        async function login() {
+            const email = document.getElementById('loginEmail').value;
+            const password = document.getElementById('loginPassword').value;
+
+            try {
+                const response = await fetch(`${getApiUrl()}/auth/login`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        email,
+                        password
+                    })
+                });
+
+                const data = await response.json();
+                displayResponse('loginResponse', data);
+
+                if (data.success && data.data.session) {
+                    updateToken(data.data.session.access_token);
+                    alert('✅ Login exitoso! Token guardado. Pasando al perfil...');
+                    nextStep();
+                }
+            } catch (error) {
+                displayResponse('loginResponse', { error: error.message });
+            }
+        }
+
+        // Step 3: Profile
+        async function getProfile() {
+            if (!token) {
+                alert('❌ Necesitas hacer login primero');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${getApiUrl()}/auth/profile`, {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                    }
+                });
+
+                const data = await response.json();
+                displayResponse('profileResponse', data);
+            } catch (error) {
+                displayResponse('profileResponse', { error: error.message });
+            }
+        }
+
+        async function updateProfile() {
+            if (!token) {
+                alert('❌ Necesitas hacer login primero');
+                return;
+            }
+
+            const goals = Array.from(document.querySelectorAll('.profile-goal:checked')).map(cb => cb.value);
+
+            const profileData = {
+                fullName: document.getElementById('profileFullName').value,
+                age: parseInt(document.getElementById('profileAge').value),
+                weight: parseFloat(document.getElementById('profileWeight').value),
+                height: parseInt(document.getElementById('profileHeight').value),
+                gender: document.getElementById('profileGender').value,
+                fitnessLevel: document.getElementById('profileFitnessLevel').value,
+                goals: goals
+            };
+
+            try {
+                const response = await fetch(`${getApiUrl()}/auth/profile`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`,
+                    },
+                    body: JSON.stringify(profileData)
+                });
+
+                const data = await response.json();
+                displayResponse('profileResponse', data);
+
+                if (data.success) {
+                    alert('✅ Perfil actualizado! Pasando a rutinas...');
+                    nextStep();
+                }
+            } catch (error) {
+                displayResponse('profileResponse', { error: error.message });
+            }
+        }
+
+        // Step 4: Workouts - FUNCIONES MEJORADAS
+
+        // Nueva función para mostrar planes con botones directos
+        async function getPlansImproved() {
+            try {
+                const response = await fetch(`${getApiUrl()}/workouts/plans`, {
+                    method: 'GET',
+                });
+
+                const data = await response.json();
+                displayResponse('plansResponse', data);
+                
+                if (data.success && data.data.length > 0) {
+                    displayPlansWithButtons(data.data);
+                } else {
+                    document.getElementById('plansList').innerHTML = '<p class="text-gray-500">No hay planes disponibles</p>';
+                }
+            } catch (error) {
+                displayResponse('plansResponse', { error: error.message });
+                document.getElementById('plansList').innerHTML = '<p class="text-red-500">Error cargando planes</p>';
+            }
+        }
+
+        function displayPlansWithButtons(plans) {
+            const container = document.getElementById('plansList');
+            container.innerHTML = plans.map(plan => `
+                <div class="plan-card bg-gray-50 border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow">
+                    <div class="flex justify-between items-start mb-3">
+                        <div class="flex-1">
+                            <h4 class="text-lg font-semibold text-gray-800 mb-1">${plan.name}</h4>
+                            <p class="text-sm text-gray-600 mb-2">${plan.description || 'Plan de entrenamiento personalizado'}</p>
+                            <div class="flex flex-wrap gap-2 text-xs">
+                                <span class="px-2 py-1 bg-blue-100 text-blue-800 rounded-full">${plan.difficulty_level}</span>
+                                <span class="px-2 py-1 bg-green-100 text-green-800 rounded-full">${plan.days_per_week} días/semana</span>
+                                <span class="px-2 py-1 bg-purple-100 text-purple-800 rounded-full">${plan.duration_weeks} semanas</span>
+                                <span class="px-2 py-1 bg-orange-100 text-orange-800 rounded-full">${plan.focus_area}</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="viewPlanDetails('${plan.id}')" 
+                                class="flex-1 bg-blue-500 text-white px-3 py-2 rounded-md hover:bg-blue-600 transition-colors text-sm font-medium">
+                            👁️ Ver Detalles
+                        </button>
+                        <button onclick="assignPlanDirect('${plan.id}')" 
+                                class="flex-1 bg-green-500 text-white px-3 py-2 rounded-md hover:bg-green-600 transition-colors text-sm font-medium">
+                            🚀 Empezar el Reto
+                        </button>
+                    </div>
+                    <div class="mt-2 text-xs text-gray-500 font-mono">
+                        ID: ${plan.id}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Función para ver detalles de un plan específico
+        async function viewPlanDetails(planId) {
+            try {
+                const response = await fetch(`${getApiUrl()}/workouts/plans/${planId}`, {
+                    method: 'GET',
+                });
+
+                const data = await response.json();
+                displayResponse('plansResponse', data);
+                
+                if (data.success) {
+                    alert(`📋 Detalles del plan "${data.data.name}" mostrados en la respuesta →`);
+                }
+            } catch (error) {
+                displayResponse('plansResponse', { error: error.message });
+                alert('❌ Error al cargar detalles del plan');
+            }
+        }
+
+        // Función mejorada para asignar plan directamente
+        async function assignPlanDirect(planId) {
+            if (!token) {
+                alert('❌ Necesitas hacer login primero');
+                return;
+            }
+
+            try {
+                // Usar el nuevo endpoint mejorado
+                const response = await fetch(`${getApiUrl()}/workouts/plans/${planId}/assign`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`,
+                    },
+                    body: JSON.stringify({
+                        startDate: new Date().toISOString()
+                    })
+                });
+
+                const data = await response.json();
+                displayResponse('plansResponse', data);
+
+                if (data.success) {
+                    alert('🎉 ¡Plan asignado exitosamente! Ya puedes empezar tu rutina.');
+                    getMyWorkouts(); // Actualizar lista automáticamente
+                } else {
+                    alert('❌ Error: ' + data.message);
+                }
+            } catch (error) {
+                displayResponse('plansResponse', { error: error.message });
+                alert('❌ Error: ' + error.message);
+            }
+        }
+
+        async function getPlans() {
+            try {
+                const response = await fetch(`${getApiUrl()}/workouts/plans`, {
+                    method: 'GET',
+                });
+
+                const data = await response.json();
+                displayResponse('plansResponse', data);
+            } catch (error) {
+                displayResponse('plansResponse', { error: error.message });
+            }
+        }
+
+        async function getPlansFiltered() {
+            try {
+                const response = await fetch(`${getApiUrl()}/workouts/plans?difficultyLevel=beginner`, {
+                    method: 'GET',
+                });
+
+                const data = await response.json();
+                displayResponse('plansResponse', data);
+            } catch (error) {
+                displayResponse('plansResponse', { error: error.message });
+            }
+        }
+
+        async function getPlanDetails() {
+            const planId = document.getElementById('planIdInput').value;
+            if (!planId) {
+                alert('❌ Ingresa un ID de plan');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${getApiUrl()}/workouts/plans/${planId}`, {
+                    method: 'GET',
+                });
+
+                const data = await response.json();
+                displayResponse('plansResponse', data);
+            } catch (error) {
+                displayResponse('plansResponse', { error: error.message });
+            }
+        }
+
+        async function assignPlan() {
+            if (!token) {
+                alert('❌ Necesitas hacer login primero');
+                return;
+            }
+
+            const planId = document.getElementById('assignPlanId').value;
+            if (!planId) {
+                alert('❌ Ingresa un ID de plan');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${getApiUrl()}/workouts/plans/assign`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`,
+                    },
+                    body: JSON.stringify({
+                        planId: planId,
+                        startDate: new Date().toISOString()
+                    })
+                });
+
+                const data = await response.json();
+                displayResponse('plansResponse', data);
+
+                if (data.success) {
+                    alert('✅ Plan asignado exitosamente!');
+                    getMyWorkouts();
+                }
+            } catch (error) {
+                displayResponse('plansResponse', { error: error.message });
+            }
+        }
+
+        async function getMyWorkouts() {
+            if (!token) {
+                alert('❌ Necesitas hacer login primero');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${getApiUrl()}/workouts/my-workouts`, {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                    }
+                });
+
+                const data = await response.json();
+                displayResponse('workoutsResponse', data);
+            } catch (error) {
+                displayResponse('workoutsResponse', { error: error.message });
+            }
+        }
+
+        async function getTodayWorkout() {
+            if (!token) {
+                alert('❌ Necesitas hacer login primero');
+                return;
+            }
+
+            const workoutId = document.getElementById('workoutIdInput').value;
+            if (!workoutId) {
+                alert('❌ Ingresa un ID de rutina');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${getApiUrl()}/workouts/${workoutId}/today`, {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                    }
+                });
+
+                const data = await response.json();
+                displayResponse('workoutsResponse', data);
+            } catch (error) {
+                displayResponse('workoutsResponse', { error: error.message });
+            }
+        }
+
+        async function generateWorkout() {
+            if (!token) {
+                alert('❌ Necesitas hacer login primero');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${getApiUrl()}/workouts/generate`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`,
+                    },
+                    body: JSON.stringify({
+                        goals: ['lose_weight', 'build_muscle'],
+                        fitnessLevel: 'beginner',
+                        daysPerWeek: 3,
+                        sessionDurationMinutes: 45,
+                        availableEquipment: ['peso_corporal', 'mancuernas']
+                    })
+                });
+
+                const data = await response.json();
+                displayResponse('devResponse', data);
+            } catch (error) {
+                displayResponse('devResponse', { error: error.message });
+            }
+        }
+
+        async function updateProgress() {
+            if (!token) {
+                alert('❌ Necesitas hacer login primero');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${getApiUrl()}/workouts/sample-workout-id/progress`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`,
+                    },
+                    body: JSON.stringify({
+                        dayNumber: 1,
+                        exercises: [
+                            {
+                                exerciseId: "sentadillas-uuid",
+                                completedSets: 3,
+                                completedReps: 12,
+                                completedWeight: 0,
+                                isCompleted: true
+                            }
+                        ],
+                        sessionNotes: "Sesión completada exitosamente"
+                    })
+                });
+
+                const data = await response.json();
+                displayResponse('devResponse', data);
+            } catch (error) {
+                displayResponse('devResponse', { error: error.message });
+            }
+        }
+
+        // Initialize
+        updateStepIndicator(1);
+    </script>
+</body>
+</html>

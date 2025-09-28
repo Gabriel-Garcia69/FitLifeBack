@@ -1,4 +1,3 @@
-// src/common/interfaces/request-with-user.interface.ts
 import type { Request } from 'express';
 import type { User } from '@supabase/supabase-js';
 
