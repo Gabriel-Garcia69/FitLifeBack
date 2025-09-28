@@ -1,8 +1,9 @@
+// En update-progress.dto.ts
 import { IsNumber, IsOptional, IsBoolean, IsString, IsArray, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 
 class ExerciseProgressDto {
-  @IsNumber()
+  @IsString()
   exerciseId: string;
 
   @IsOptional()
@@ -16,10 +17,6 @@ class ExerciseProgressDto {
   @IsOptional()
   @IsNumber()
   completedWeight?: number;
-
-  @IsOptional()
-  @IsNumber()
-  completedDurationSeconds?: number;
 
   @IsOptional()
   @IsString()
@@ -41,8 +38,4 @@ export class UpdateProgressDto {
   @IsOptional()
   @IsString()
   sessionNotes?: string;
-
-  @IsOptional()
-  @IsNumber()
-  sessionDurationMinutes?: number;
 }

@@ -164,4 +164,46 @@ export class WorkoutsController {
       };
     }
   }
+
+@Get(':id/session/:day')
+@UseGuards(JwtAuthGuard)
+async getWorkoutSession(
+  @Req() request: RequestWithUser,
+  @Param('id') workoutId: string,
+  @Param('day') day: string
+) {
+  try {
+    if (!request.user) {
+      throw new Error('Usuario no autenticado');
+    }
+
+    const dayNumber = parseInt(day);
+    return await this.workoutsService.getWorkoutSession(request.user.id, workoutId, dayNumber);
+  } catch (error) {
+    return {
+      success: false,
+      message: error.message
+    };
+  }
+}
+
+@Get(':id/session')
+@UseGuards(JwtAuthGuard)
+async getWorkoutSessionCurrent(
+  @Req() request: RequestWithUser,
+  @Param('id') workoutId: string
+) {
+  try {
+    if (!request.user) {
+      throw new Error('Usuario no autenticado');
+    }
+
+    return await this.workoutsService.getWorkoutSession(request.user.id, workoutId);
+  } catch (error) {
+    return {
+      success: false,
+      message: error.message
+    };
+  }
+}
 }

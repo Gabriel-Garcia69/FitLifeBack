@@ -234,7 +234,233 @@ export class WorkoutsService {
     throw new BadRequestException('Generador de rutinas en desarrollo');
   }
 
-  async updateProgress(userId: string, workoutId: string, progressDto: UpdateProgressDto) {
-    throw new BadRequestException('Actualización de progreso en desarrollo');
+async updateProgress(userId: string, workoutId: string, progressDto: UpdateProgressDto) {
+  try {
+    const { data: workout, error: workoutError } = 
+      await this.supabaseService.client
+        .from('user_workouts')
+        .select('*')
+        .eq('id', workoutId)
+        .eq('user_id', userId)
+        .single();
+
+    if (workoutError || !workout) {
+      throw new NotFoundException('Rutina no encontrada o no pertenece al usuario');
+    }
+
+    for (const exerciseProgress of progressDto.exercises) {
+      const updateData: any = {
+        completed_at: new Date().toISOString(),
+        is_completed: exerciseProgress.isCompleted
+      };
+
+      if (exerciseProgress.completedSets !== undefined) {
+        updateData.completed_sets = exerciseProgress.completedSets;
+      }
+      if (exerciseProgress.completedReps !== undefined) {
+        updateData.completed_reps = exerciseProgress.completedReps;
+      }
+      if (exerciseProgress.completedWeight !== undefined) {
+        updateData.completed_weight = exerciseProgress.completedWeight;
+      }
+      if (exerciseProgress.notes) {
+        updateData.notes = exerciseProgress.notes;
+      }
+
+      const { error: updateError } = await this.supabaseService.client
+        .from('user_workout_exercises')
+        .update(updateData)
+        .eq('user_workout_id', workoutId)
+        .eq('exercise_id', exerciseProgress.exerciseId)
+        .eq('day_number', progressDto.dayNumber);
+
+      if (updateError) {
+        throw new Error(`Error actualizando ejercicio: ${updateError.message}`);
+      }
+    }
+
+    const { data: dayExercises, error: dayError } = 
+      await this.supabaseService.client
+        .from('user_workout_exercises')
+        .select('is_completed')
+        .eq('user_workout_id', workoutId)
+        .eq('day_number', progressDto.dayNumber);
+
+    if (dayError) {
+      throw new Error(`Error verificando progreso del día: ${dayError.message}`);
+    }
+
+    const allCompleted = dayExercises?.every(ex => ex.is_completed) || false;
+
+    if (allCompleted) {
+      const nextDay = progressDto.dayNumber + 1;
+      
+      const { data: nextDayExercises } = await this.supabaseService.client
+        .from('user_workout_exercises')
+        .select('id')
+        .eq('user_workout_id', workoutId)
+        .eq('day_number', nextDay)
+        .limit(1);
+
+      const currentDay = nextDayExercises && nextDayExercises.length > 0 ? nextDay : workout.current_day;
+
+      const { error: advanceError } = await this.supabaseService.client
+        .from('user_workouts')
+        .update({ 
+          current_day: currentDay,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', workoutId);
+
+      if (advanceError) {
+        throw new Error(`Error avanzando día: ${advanceError.message}`);
+      }
+    }
+
+    const { error: logError } = await this.supabaseService.client
+      .from('workout_logs')
+      .insert({
+        user_id: userId,
+        workout_id: workoutId,
+        completed_date: new Date().toISOString().split('T')[0], 
+        performance_metrics: {
+          day_number: progressDto.dayNumber,
+          exercises_completed: progressDto.exercises.filter(e => e.isCompleted).length,
+          total_exercises: progressDto.exercises.length,
+          session_notes: progressDto.sessionNotes
+        },
+        notes: progressDto.sessionNotes
+      });
+
+    if (logError) {
+      console.warn('Error creando log de workout:', logError.message);
+    }
+
+    return {
+      success: true,
+      message: 'Progreso actualizado exitosamente',
+      data: {
+        dayCompleted: allCompleted,
+        exercisesCompleted: progressDto.exercises.filter(e => e.isCompleted).length,
+        totalExercises: progressDto.exercises.length
+      }
+    };
+
+  } catch (error) {
+    throw new BadRequestException(`Error actualizando progreso: ${error.message}`);
   }
+}
+
+// Agregar este método a workouts.service.ts
+async getWorkoutSession(userId: string, workoutId: string, dayNumber?: number) {
+  try {
+    // 1. Verificar que la rutina pertenece al usuario
+    const { data: workout, error: workoutError } = 
+      await this.supabaseService.client
+        .from('user_workouts')
+        .select('*')
+        .eq('id', workoutId)
+        .eq('user_id', userId)
+        .single();
+
+    if (workoutError || !workout) {
+      throw new NotFoundException('Rutina no encontrada o no pertenece al usuario');
+    }
+
+    // 2. Usar el día actual de la rutina si no se especifica
+    const currentDay = dayNumber || workout.current_day;
+
+    // 3. Obtener ejercicios del día específico con información detallada
+    const { data: exercises, error: exercisesError } = 
+      await this.supabaseService.client
+        .from('user_workout_exercises')
+        .select(`
+          *,
+          exercises (
+            name,
+            muscle_groups,
+            equipment,
+            instructions,
+            demo_video_url,
+            calories_per_minute
+          )
+        `)
+        .eq('user_workout_id', workoutId)
+        .eq('day_number', currentDay)
+        .order('exercise_order');
+
+    if (exercisesError) {
+      throw new Error(`Error obteniendo ejercicios: ${exercisesError.message}`);
+    }
+
+    if (!exercises || exercises.length === 0) {
+      throw new NotFoundException(`No hay ejercicios para el día ${currentDay}`);
+    }
+
+    // 4. Calcular estadísticas de la sesión
+    const totalExercises = exercises.length;
+    const completedExercises = exercises.filter(ex => ex.is_completed).length;
+    const estimatedDuration = exercises.reduce((total, ex) => {
+      const exerciseTime = (ex.sets * (ex.reps ? 1 : (ex.duration_seconds / 60))) + 
+                          (ex.sets * (ex.rest_seconds / 60));
+      return total + exerciseTime;
+    }, 0);
+
+    // 5. Determinar estado de la sesión
+    let sessionStatus = 'ready';
+    if (completedExercises > 0 && completedExercises < totalExercises) {
+      sessionStatus = 'in_progress';
+    } else if (completedExercises === totalExercises) {
+      sessionStatus = 'completed';
+    }
+
+    // 6. Encontrar próximo ejercicio a realizar
+    const nextExerciseIndex = exercises.findIndex(ex => !ex.is_completed);
+    const currentExerciseIndex = nextExerciseIndex !== -1 ? nextExerciseIndex : 0;
+
+    // 7. Estructurar ejercicios para la sesión
+    const sessionExercises = exercises.map((ex, index) => ({
+      id: ex.exercise_id,
+      exerciseOrder: ex.exercise_order,
+      name: ex.exercises.name,
+      sets: ex.sets,
+      reps: ex.reps,
+      durationSeconds: ex.duration_seconds,
+      restSeconds: ex.rest_seconds,
+      instructions: ex.exercises.instructions,
+      demoVideoUrl: ex.exercises.demo_video_url,
+      muscleGroups: ex.exercises.muscle_groups,
+      equipment: ex.exercises.equipment,
+      caloriesPerMinute: ex.exercises.calories_per_minute,
+      completed: ex.is_completed,
+      completedSets: ex.completed_sets || 0,
+      completedReps: ex.completed_reps || 0,
+      completedWeight: ex.completed_weight || 0,
+      notes: ex.notes,
+      isCurrentExercise: index === currentExerciseIndex
+    }));
+
+    return {
+      success: true,
+      data: {
+        session: {
+          workoutId: workout.id,
+          workoutName: workout.name,
+          dayNumber: currentDay,
+          weekNumber: workout.week_number,
+          totalExercises,
+          completedExercises,
+          estimatedDurationMinutes: Math.round(estimatedDuration),
+          currentExerciseIndex,
+          status: sessionStatus,
+          progress: Math.round((completedExercises / totalExercises) * 100)
+        },
+        exercises: sessionExercises
+      }
+    };
+
+  } catch (error) {
+    throw new BadRequestException(`Error obteniendo sesión: ${error.message}`);
+  }
+}
 }
