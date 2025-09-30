@@ -397,20 +397,34 @@ export class WorkoutsService {
     }
   }
 
-  async generateCustomWorkout(userId: string, generateDto: GenerateWorkoutDto) {
+async generateCustomWorkout(userId: string, generateDto: GenerateWorkoutDto) {
   try {
-    // 1. Obtener datos del usuario (incluyendo weight, height, bmi)
+    console.log('=== INICIO generateCustomWorkout ===');
+    console.log('userId recibido:', userId);
+    console.log('Tipo de userId:', typeof userId);
+    console.log('generateDto:', generateDto);
+
+    // IMPORTANTE: Verificar que realmente esté usando 'users'
+    console.log('Consultando tabla USERS (no profiles)...');
+    
     const { data: user, error: userError } = await this.supabaseService.client
-      .from('users')
+      .from('users')  // ← Verifica que diga 'users' aquí
       .select('*')
       .eq('id', userId)
       .single();
 
+    console.log('Resultado query USERS:');
+    console.log('- user:', JSON.stringify(user, null, 2));
+    console.log('- error:', JSON.stringify(userError, null, 2));
+
     if (userError || !user) {
+      console.error('Usuario no encontrado en USERS');
+      console.error('Error completo:', userError);
       throw new NotFoundException('Usuario no encontrado');
     }
-
-    console.log(`Generando rutina para: ${user.email || userId}`);
+ 
+    console.log(`Usuario encontrado: ${user.email || userId}`);
+    console.log(`Datos: weight=${user.weight}, height=${user.height}, age=${user.age}`);
 
     // 2. Calcular IMC si existe peso y altura
     let bmi = 0;
@@ -418,7 +432,6 @@ export class WorkoutsService {
     let bmiRecommendations: any = null;
 
     if (user.weight && user.height) {
-      // Usar BMI de BD o calcularlo
       bmi = user.bmi || this.calculateBMI(user.weight, user.height);
       bmiCategory = this.getBMICategory(bmi);
       bmiRecommendations = this.getBMIRecommendations(bmiCategory);
@@ -429,7 +442,7 @@ export class WorkoutsService {
       console.log('Usuario sin datos de peso/altura, generando rutina estándar');
     }
 
-    // 3. Construir plan personalizado (con o sin IMC)
+    // 3. Construir plan personalizado
     const workoutPlan = this.buildCustomWorkoutPlan(user, generateDto, bmiRecommendations);
     
     // 4. Crear nombre descriptivo
@@ -448,7 +461,6 @@ export class WorkoutsService {
         name: workoutName,
         week_number: 1,
         is_custom: true,
-        exercises: workoutPlan,
         current_day: 1,
         current_exercise_index: 0,
         completed: false,
@@ -459,6 +471,7 @@ export class WorkoutsService {
       .single();
 
     if (workoutError) {
+      console.error('Error insertando workout:', workoutError);
       throw new BadRequestException(`Error creando rutina: ${workoutError.message}`);
     }
 
@@ -468,7 +481,7 @@ export class WorkoutsService {
     await this.createWorkoutExercises(userWorkout.id, workoutPlan);
 
     // 7. Auditoría con info de IMC
-      const auditDetails: Record<string, any> = {
+    const auditDetails: Record<string, any> = {
       fitness_level: fitnessLevel,
       goals: user.goals || [],
       days_per_week: generateDto.daysPerWeek || 3,
@@ -492,6 +505,7 @@ export class WorkoutsService {
       });
 
     console.log('Rutina personalizada generada exitosamente');
+    console.log('=== FIN generateCustomWorkout ===');
 
     // 8. Respuesta con info de IMC si existe
     const response: any = {
@@ -511,7 +525,10 @@ export class WorkoutsService {
     return response;
 
   } catch (error) {
-    console.error('Error generando rutina:', error);
+    console.error('=== ERROR en generateCustomWorkout ===');
+    console.error('Tipo de error:', error.constructor.name);
+    console.error('Mensaje:', error.message);
+    console.error('Stack:', error.stack);
     throw new BadRequestException(`Error generando rutina: ${error.message}`);
   }
 }
@@ -1027,7 +1044,6 @@ private async createWorkoutExercises(userWorkoutId: string, workoutPlan: any[]) 
         reps: exercise.reps || null,
         duration_seconds: exercise.duration_seconds || null,
         rest_seconds: exercise.rest_seconds,
-        completed: false,
         is_completed: false
       });
     }

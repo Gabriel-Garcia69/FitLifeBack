@@ -9,11 +9,13 @@ async function bootstrap() {
 
   app.enableCors({
     origin: [
-      'http://localhost:3000',    
+      'http://localhost:3001',    
       'null',                     
       'file://',                  
       'http://127.0.0.1:5500',    
       'http://localhost:5500',    
+      'http://localhost:5173',    
+
     ],
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
     credentials: true,
