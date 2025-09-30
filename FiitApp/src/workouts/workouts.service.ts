@@ -398,8 +398,123 @@ export class WorkoutsService {
   }
 
   async generateCustomWorkout(userId: string, generateDto: GenerateWorkoutDto) {
-    throw new BadRequestException('Generador de rutinas en desarrollo');
+  try {
+    // 1. Obtener datos del usuario (incluyendo weight, height, bmi)
+    const { data: user, error: userError } = await this.supabaseService.client
+      .from('users')
+      .select('*')
+      .eq('id', userId)
+      .single();
+
+    if (userError || !user) {
+      throw new NotFoundException('Usuario no encontrado');
+    }
+
+    console.log(`Generando rutina para: ${user.email || userId}`);
+
+    // 2. Calcular IMC si existe peso y altura
+    let bmi = 0;
+    let bmiCategory = 'unknown';
+    let bmiRecommendations: any = null;
+
+    if (user.weight && user.height) {
+      // Usar BMI de BD o calcularlo
+      bmi = user.bmi || this.calculateBMI(user.weight, user.height);
+      bmiCategory = this.getBMICategory(bmi);
+      bmiRecommendations = this.getBMIRecommendations(bmiCategory);
+      
+      console.log(`IMC del usuario: ${bmi} (${bmiCategory})`);
+      console.log(`Aplicando modificadores:`, bmiRecommendations);
+    } else {
+      console.log('Usuario sin datos de peso/altura, generando rutina estándar');
+    }
+
+    // 3. Construir plan personalizado (con o sin IMC)
+    const workoutPlan = this.buildCustomWorkoutPlan(user, generateDto, bmiRecommendations);
+    
+    // 4. Crear nombre descriptivo
+    const fitnessLevel = generateDto.fitnessLevel || user.fitness_level || 'beginner';
+    const workoutName = `Rutina Personalizada ${this.translateLevel(fitnessLevel)}`;
+    const startDate = new Date().toISOString().split('T')[0];
+    
+    console.log(`Plan construido: ${workoutPlan.length} días`);
+
+    // 5. Insertar en user_workouts
+    const { data: userWorkout, error: workoutError } = await this.supabaseService.client
+      .from('user_workouts')
+      .insert({
+        user_id: userId,
+        plan_id: null,
+        name: workoutName,
+        week_number: 1,
+        is_custom: true,
+        exercises: workoutPlan,
+        current_day: 1,
+        current_exercise_index: 0,
+        completed: false,
+        start_date: startDate,
+        end_date: null
+      })
+      .select()
+      .single();
+
+    if (workoutError) {
+      throw new BadRequestException(`Error creando rutina: ${workoutError.message}`);
+    }
+
+    console.log(`Rutina creada: ${userWorkout.id}`);
+
+    // 6. Crear ejercicios individuales
+    await this.createWorkoutExercises(userWorkout.id, workoutPlan);
+
+    // 7. Auditoría con info de IMC
+      const auditDetails: Record<string, any> = {
+      fitness_level: fitnessLevel,
+      goals: user.goals || [],
+      days_per_week: generateDto.daysPerWeek || 3,
+      focus_area: generateDto.focusArea || 'full_body'
+    };
+
+    if (bmi > 0) {
+      auditDetails.bmi = bmi;
+      auditDetails.bmi_category = bmiCategory;
+      auditDetails.bmi_advice = bmiRecommendations?.advice;
+    }
+
+    await this.supabaseService.client
+      .from('audit_logs')
+      .insert({
+        user_id: userId,
+        action: 'CREATE_CUSTOM_WORKOUT',
+        entity_type: 'user_workouts',
+        entity_id: userWorkout.id,
+        details: auditDetails
+      });
+
+    console.log('Rutina personalizada generada exitosamente');
+
+    // 8. Respuesta con info de IMC si existe
+    const response: any = {
+      success: true,
+      message: 'Rutina personalizada generada exitosamente',
+      data: userWorkout
+    };
+
+    if (bmi > 0) {
+      response.data.bmi_info = {
+        bmi: bmi,
+        category: bmiCategory,
+        advice: bmiRecommendations?.advice
+      };
+    }
+
+    return response;
+
+  } catch (error) {
+    console.error('Error generando rutina:', error);
+    throw new BadRequestException(`Error generando rutina: ${error.message}`);
   }
+}
 
   async updateProgress(userId: string, workoutId: string, progressDto: UpdateProgressDto) {
     try {
@@ -704,4 +819,295 @@ export class WorkoutsService {
       }
     };
   }
+
+  // ============================================
+// MÉTODOS PARA RUTINAS PERSONALIZADAS CON IMC
+// ============================================
+
+
+
+private translateLevel(level: string): string {
+  const translations = {
+    'beginner': 'Principiante',
+    'intermediate': 'Intermedio',
+    'advanced': 'Avanzado'
+  };
+  return translations[level] || 'Principiante';
+}
+
+private buildCustomWorkoutPlan(user: any, generateDto: GenerateWorkoutDto, bmiRecommendations?: any): any[] {
+  const fitnessLevel = generateDto.fitnessLevel || user.fitness_level || 'beginner';
+  const daysPerWeek = generateDto.daysPerWeek || 3;
+  const focusArea = generateDto.focusArea || 'full_body';
+
+  console.log(`Plan: nivel=${fitnessLevel}, días=${daysPerWeek}, enfoque=${focusArea}`);
+
+  const exerciseTemplates = this.getExerciseTemplates(fitnessLevel, focusArea);
+  const workoutPlan: any[] = [];
+
+  for (let day = 1; day <= daysPerWeek; day++) {
+    const dayName = this.getDayName(day, focusArea);
+    const dayExercises = this.selectExercisesForDay(
+      day, 
+      exerciseTemplates, 
+      fitnessLevel, 
+      focusArea,
+      bmiRecommendations
+    );
+
+    const dayPlan: any = {
+      day,
+      name: dayName,
+      exercises: dayExercises
+    };
+
+    if (day === 1 && bmiRecommendations && bmiRecommendations.advice) {
+      dayPlan.bmiAdvice = bmiRecommendations.advice;
+    }
+
+    workoutPlan.push(dayPlan);
+  }
+
+  return workoutPlan;
+}
+
+private getExerciseTemplates(fitnessLevel: string, focusArea: string): any {
+  const templates = {
+    beginner: {
+      full_body: [
+        { name: 'Sentadillas con soporte', sets: 3, reps: 10, rest: 60 },
+        { name: 'Flexiones de rodillas', sets: 3, reps: 8, rest: 45 },
+        { name: 'Plancha', sets: 3, duration: 20, rest: 45 },
+        { name: 'Desplantes alternos', sets: 3, reps: 8, rest: 45 },
+        { name: 'Remo con banda', sets: 3, reps: 10, rest: 45 },
+        { name: 'Puente de glúteos', sets: 3, reps: 12, rest: 45 }
+      ],
+      upper_body: [
+        { name: 'Flexiones de pared', sets: 3, reps: 10, rest: 45 },
+        { name: 'Elevaciones laterales ligeras', sets: 3, reps: 10, rest: 45 },
+        { name: 'Curl de bíceps con banda', sets: 3, reps: 10, rest: 45 },
+        { name: 'Extensión de tríceps', sets: 3, reps: 10, rest: 45 },
+        { name: 'Plancha alta', sets: 3, duration: 20, rest: 45 }
+      ],
+      lower_body: [
+        { name: 'Sentadillas asistidas', sets: 3, reps: 10, rest: 60 },
+        { name: 'Desplantes estáticos', sets: 3, reps: 8, rest: 45 },
+        { name: 'Elevación de talones', sets: 3, reps: 15, rest: 30 },
+        { name: 'Puente de glúteos', sets: 3, reps: 12, rest: 45 },
+        { name: 'Aductores con banda', sets: 3, reps: 12, rest: 45 }
+      ]
+    },
+    intermediate: {
+      full_body: [
+        { name: 'Sentadillas', sets: 4, reps: 10, rest: 75 },
+        { name: 'Flexiones', sets: 4, reps: 12, rest: 60 },
+        { name: 'Peso muerto rumano', sets: 4, reps: 10, rest: 75 },
+        { name: 'Dominadas asistidas', sets: 3, reps: 8, rest: 60 },
+        { name: 'Press militar con mancuernas', sets: 3, reps: 10, rest: 60 },
+        { name: 'Plancha lateral', sets: 3, duration: 30, rest: 45 }
+      ],
+      upper_body: [
+        { name: 'Press de banca con mancuernas', sets: 4, reps: 10, rest: 75 },
+        { name: 'Remo con mancuernas', sets: 4, reps: 10, rest: 60 },
+        { name: 'Press militar sentado', sets: 3, reps: 10, rest: 60 },
+        { name: 'Curl de bíceps alterno', sets: 3, reps: 10, rest: 45 },
+        { name: 'Fondos en banco', sets: 3, reps: 10, rest: 45 },
+        { name: 'Elevaciones frontales', sets: 3, reps: 10, rest: 45 }
+      ],
+      lower_body: [
+        { name: 'Sentadillas con barra', sets: 4, reps: 10, rest: 90 },
+        { name: 'Peso muerto', sets: 4, reps: 8, rest: 90 },
+        { name: 'Prensa de piernas', sets: 4, reps: 12, rest: 75 },
+        { name: 'Zancadas con mancuernas', sets: 3, reps: 10, rest: 60 },
+        { name: 'Curl femoral', sets: 3, reps: 12, rest: 60 },
+        { name: 'Elevación de talones sentado', sets: 4, reps: 15, rest: 45 }
+      ]
+    },
+    advanced: {
+      full_body: [
+        { name: 'Sentadillas traseras', sets: 5, reps: 5, rest: 120 },
+        { name: 'Peso muerto convencional', sets: 5, reps: 5, rest: 120 },
+        { name: 'Press de banca', sets: 4, reps: 6, rest: 90 },
+        { name: 'Dominadas lastradas', sets: 4, reps: 8, rest: 90 },
+        { name: 'Press militar de pie', sets: 4, reps: 6, rest: 75 },
+        { name: 'L-sit', sets: 3, duration: 45, rest: 60 }
+      ],
+      upper_body: [
+        { name: 'Press de banca inclinado', sets: 5, reps: 6, rest: 120 },
+        { name: 'Dominadas pesadas', sets: 4, reps: 6, rest: 90 },
+        { name: 'Press militar con barra', sets: 4, reps: 6, rest: 90 },
+        { name: 'Remo con barra', sets: 4, reps: 8, rest: 75 },
+        { name: 'Fondos en paralelas lastrados', sets: 3, reps: 8, rest: 75 },
+        { name: 'Face pulls', sets: 3, reps: 15, rest: 60 }
+      ],
+      lower_body: [
+        { name: 'Sentadillas frontales', sets: 5, reps: 5, rest: 120 },
+        { name: 'Peso muerto rumano', sets: 4, reps: 6, rest: 90 },
+        { name: 'Sentadilla búlgara', sets: 4, reps: 8, rest: 75 },
+        { name: 'Hip thrust con barra', sets: 4, reps: 10, rest: 75 },
+        { name: 'Curl nórdico', sets: 3, reps: 6, rest: 90 },
+        { name: 'Elevación de talones de pie', sets: 4, reps: 20, rest: 60 }
+      ]
+    }
+  };
+
+  return templates[fitnessLevel]?.[focusArea] || templates.beginner.full_body;
+}
+
+private selectExercisesForDay(
+  day: number, 
+  templates: any[], 
+  fitnessLevel: string, 
+  focusArea: string,
+  bmiRecommendations?: any
+): any[] {
+  const baseExercisesPerDay = fitnessLevel === 'beginner' ? 4 : 
+                              fitnessLevel === 'intermediate' ? 5 : 6;
+  
+  // Aplicar modificador de volumen según IMC (si existe)
+  const volumeModifier = bmiRecommendations?.volumeModifier || 1.0;
+  const exercisesPerDay = Math.round(baseExercisesPerDay * volumeModifier);
+  
+  const startIndex = ((day - 1) * exercisesPerDay) % templates.length;
+  const selectedExercises: any[] = [];
+
+  for (let i = 0; i < exercisesPerDay; i++) {
+    const templateIndex = (startIndex + i) % templates.length;
+    const template = templates[templateIndex];
+    
+    // Aplicar modificadores de IMC (si existen)
+    const intensityModifier = bmiRecommendations?.intensityModifier || 1.0;
+    const restModifier = bmiRecommendations?.restModifier || 1.0;
+
+    const exercise: any = {
+      name: template.name,
+      sets: template.sets,
+      rest_seconds: Math.round(template.rest * restModifier)
+    };
+
+    if (template.reps) {
+      exercise.reps = Math.max(5, Math.round(template.reps * intensityModifier));
+    }
+    if (template.duration) {
+      exercise.duration_seconds = Math.round(template.duration * intensityModifier);
+    }
+
+    selectedExercises.push(exercise);
+  }
+
+  return selectedExercises;
+}
+
+private getDayName(day: number, focusArea: string): string {
+  if (focusArea === 'full_body') {
+    return `Día ${day} - Full Body`;
+  } else if (focusArea === 'upper_body') {
+    return `Día ${day} - Tren Superior`;
+  } else if (focusArea === 'lower_body') {
+    return `Día ${day} - Tren Inferior`;
+  }
+  return `Día ${day}`;
+}
+
+private async createWorkoutExercises(userWorkoutId: string, workoutPlan: any[]) {
+  const exercisesToInsert: any[] = [];
+
+
+  for (const dayPlan of workoutPlan) {
+    for (let i = 0; i < dayPlan.exercises.length; i++) {
+      const exercise = dayPlan.exercises[i];
+      const exerciseId = await this.findExerciseByName(exercise.name);
+
+      exercisesToInsert.push({
+        user_workout_id: userWorkoutId,
+        exercise_id: exerciseId,
+        day_number: dayPlan.day,
+        exercise_order: i + 1,
+        sets: exercise.sets,
+        reps: exercise.reps || null,
+        duration_seconds: exercise.duration_seconds || null,
+        rest_seconds: exercise.rest_seconds,
+        completed: false,
+        is_completed: false
+      });
+    }
+  }
+
+  console.log(`Insertando ${exercisesToInsert.length} ejercicios`);
+
+  const { error } = await this.supabaseService.client
+    .from('user_workout_exercises')
+    .insert(exercisesToInsert);
+
+  if (error) {
+    throw new Error(`Error insertando ejercicios: ${error.message}`);
+  }
+
+  console.log(`${exercisesToInsert.length} ejercicios insertados exitosamente`);
+}
+
+private calculateBMI(weight: number, height: number): number {
+  if (!weight || !height || height <= 0) return 0;
+  const heightInMeters = height / 100;
+  return Math.round((weight / (heightInMeters * heightInMeters)) * 100) / 100;
+}
+
+private getBMICategory(bmi: number): string {
+  if (bmi === 0) return 'unknown';
+  if (bmi < 18.5) return 'underweight';
+  if (bmi < 25) return 'normal';
+  if (bmi < 30) return 'overweight';
+  if (bmi < 35) return 'obese_1';
+  if (bmi < 40) return 'obese_2';
+  return 'obese_3';
+}
+
+private getBMIRecommendations(bmiCategory: string): any {
+  const recommendations = {
+    unknown: {
+      intensityModifier: 1.0,
+      restModifier: 1.0,
+      volumeModifier: 1.0,
+      advice: 'Se recomienda completar datos de peso y altura en el perfil'
+    },
+    underweight: {
+      intensityModifier: 0.8,
+      restModifier: 1.2,
+      volumeModifier: 0.9,
+      advice: 'Enfoque en ganar masa muscular con ejercicios compuestos'
+    },
+    normal: {
+      intensityModifier: 1.0,
+      restModifier: 1.0,
+      volumeModifier: 1.0,
+      advice: 'Mantén un balance entre fuerza y resistencia'
+    },
+    overweight: {
+      intensityModifier: 0.9,
+      restModifier: 1.1,
+      volumeModifier: 1.1,
+      advice: 'Combina fuerza con mayor volumen para quemar calorías'
+    },
+    obese_1: {
+      intensityModifier: 0.7,
+      restModifier: 1.3,
+      volumeModifier: 1.2,
+      advice: 'Prioriza ejercicios de bajo impacto y progresión gradual'
+    },
+    obese_2: {
+      intensityModifier: 0.6,
+      restModifier: 1.4,
+      volumeModifier: 1.2,
+      advice: 'Ejercicios de muy bajo impacto, movimiento constante'
+    },
+    obese_3: {
+      intensityModifier: 0.5,
+      restModifier: 1.5,
+      volumeModifier: 1.3,
+      advice: 'Ejercicios sin impacto articular, consulta médico'
+    }
+  };
+
+  return recommendations[bmiCategory] || recommendations.normal;
+}
 }

@@ -17,6 +17,10 @@ export class GenerateWorkoutDto {
   daysPerWeek?: number;
 
   @IsOptional()
+  @IsIn(['full_body', 'upper_body', 'lower_body'])
+  focusArea?: string;
+
+  @IsOptional()
   @IsNumber()
   @Min(15)
   @Max(120)
@@ -24,6 +28,7 @@ export class GenerateWorkoutDto {
 
   @IsOptional()
   @IsArray()
+  @IsIn(['pecho', 'espalda', 'piernas', 'brazos', 'hombros', 'core', 'gluteos'], { each: true })
   muscleGroupsToFocus?: string[];
 
   @IsOptional()
