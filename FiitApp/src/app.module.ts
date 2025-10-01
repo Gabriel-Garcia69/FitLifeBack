@@ -7,6 +7,8 @@ import { SupabaseModule } from './shared/supabase/supabase.module';
 import { WorkoutsModule } from './workouts/workouts.module';
 import { RemindersModule } from './reminders/reminders.module';
 import { NutritionModule } from './nutrition/nutrition.module';
+import { PushNotificationsModule } from './push-notifications/push-notifications.module';
+import { WebPushService } from './config/webpush.config';
 
 @Module({
   imports: [
@@ -15,9 +17,13 @@ import { NutritionModule } from './nutrition/nutrition.module';
       envFilePath: '.env',
     }),
     SupabaseModule, 
-    AuthModule, WorkoutsModule, RemindersModule, NutritionModule
+    AuthModule, 
+    WorkoutsModule, 
+    RemindersModule, 
+    NutritionModule, 
+    PushNotificationsModule
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [AppService, WebPushService],
 })
 export class AppModule {}

@@ -4,11 +4,15 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { RemindersService } from './reminders.service';
 import { RemindersController } from './reminders.controller';
 import { RemindersScheduler } from './reminders.scheduler';
-
+import { PushNotificationsModule } from '../push-notifications/push-notifications.module';
 
 @Module({
-  imports: [ScheduleModule.forRoot(), SupabaseModule],
+  imports: [
+    ScheduleModule.forRoot(), 
+    SupabaseModule, 
+    PushNotificationsModule  
+  ],
   controllers: [RemindersController],
-  providers: [RemindersService,  RemindersScheduler],
+  providers: [RemindersService, RemindersScheduler],
 })
 export class RemindersModule {}

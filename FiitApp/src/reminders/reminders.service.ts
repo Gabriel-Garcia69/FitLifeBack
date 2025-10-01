@@ -1,5 +1,6 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { SupabaseService } from '../config/supabase.config'
+import { PushNotificationsService } from '../push-notifications/push-notifications.service';
 import { UpsertReminderDto, ListRemindersQuery } from './dto/upsert-reminder.dto';
 import { isDayEnabled, nextEnabledDowFrom } from './utils/dow-bitmask';
 
@@ -8,7 +9,7 @@ type ReminderRow = {
   user_id: string;
   reminder_type: string;
   message: string;
-  scheduled_time: string; // 'HH:MM:SS' from db
+  scheduled_time: string;   
   days_of_week: number | null;
   is_recurring: boolean;
   is_active: boolean;
@@ -24,7 +25,10 @@ type ReminderRow = {
 
 @Injectable()
 export class RemindersService {
-  constructor(private readonly supa: SupabaseService) {}
+  constructor(
+    private readonly supa: SupabaseService,
+    private readonly pushSvc: PushNotificationsService,
+  ) {}
 
   // === Create === //
   async create(userId: string, dto: UpsertReminderDto) {
@@ -128,7 +132,7 @@ export class RemindersService {
 
   // === Scheduler helpers === //
   async dueReminders(limit = 500): Promise<ReminderRow[]> {
-    const { data, error } = await this.supa.client
+    const { data, error } = await this.supa.adminClient
       .from('reminders')
       .select('*')
       .lte('next_run_at', new Date().toISOString())
@@ -141,7 +145,7 @@ export class RemindersService {
   }
 
   async dispatchAndReschedule(row: ReminderRow) {
-    // Send in_app
+    // Send in_app notification + push notification
     await this.insertNotification(row.user_id, 'Recordatorio', row.message);
 
     // Update last_run + next_run (or deactivate if non recurring / expired)
@@ -156,7 +160,7 @@ export class RemindersService {
       updates.is_active = false as any;
     }
 
-    const { error } = await this.supa.client
+    const { error } = await this.supa.adminClient
       .from('reminders')
       .update(updates)
       .eq('id', row.id);
@@ -234,16 +238,15 @@ export class RemindersService {
     return { ...merged, next_run_at: next?.toISOString() ?? null };
   }
 
-  /** Determina la primera ejecución futura según el estado/DTO */
   private computeFirstNextRun(r: {
     user_id: string;
     reminder_type: string;
     message: string;
-    scheduled_time: string; // 'HH:MM:SS'
+    scheduled_time: string;
     days_of_week: number | null;
     is_recurring: boolean;
     is_active: boolean;
-    start_date: string; // 'YYYY-MM-DD'
+    start_date: string;
     end_date: string | null;
     timezone: string;
   }): Date | null {
@@ -252,29 +255,22 @@ export class RemindersService {
     const now = new Date();
     const [hh, mm] = r.scheduled_time.split(':').map(Number);
 
-    // Construir base = hoy en timezone, pero usamos Date del servidor:
-    // Estrategia: tomamos la fecha de start_date a la hora HH:mm en TZ,
-    // y luego avanzamos a la siguiente fecha válida.
     const base = new Date(`${r.start_date}T${this.pad2(hh)}:${this.pad2(mm)}:00${this.offsetForTZ(r.timezone)}`);
 
-    // Si no recurrente:
     if (!r.is_recurring) {
       if (r.end_date && base > new Date(`${r.end_date}T23:59:59${this.offsetForTZ(r.timezone)}`)) return null;
-      // Regla del MVP que pediste: si ya pasó, se desactiva (no reprogramar).
       return base > now ? base : null;
     }
 
-    // Recurrente: buscar el siguiente día de semana habilitado >= now
-    const maxHorizon = 370; // seguridad
+    const maxHorizon = 370;
     let d = new Date(now);
 
     for (let i = 0; i < maxHorizon; i++) {
-      const dow = this.jsDowToMaskDow(d.getDay()); // JS: 0=Dom..6=Sáb igual a nuestra convención
+      const dow = this.jsDowToMaskDow(d.getDay());
       if (isDayEnabled(r.days_of_week ?? 0, dow)) {
         const candidate = new Date(
           `${d.toISOString().slice(0,10)}T${this.pad2(hh)}:${this.pad2(mm)}:00${this.offsetForTZ(r.timezone)}`
         );
-        // Verificar rango start/end
         const dayDate = candidate.toISOString().slice(0,10);
         if (dayDate >= r.start_date && (!r.end_date || dayDate <= r.end_date)) {
           if (candidate > now) return candidate;
@@ -285,10 +281,9 @@ export class RemindersService {
     return null;
   }
 
-  /** Recalcula la siguiente ejecución luego de disparar */
   private computeNextRun(r: ReminderRow): Date | null {
     if (!r.is_recurring) return null;
-    // Próximo día habilitado > hoy
+    
     const [hh, mm] = r.scheduled_time.split(':').map(Number);
     const now = new Date();
     const start = new Date(now);
@@ -312,23 +307,40 @@ export class RemindersService {
     return null;
   }
 
-  private pad2(n: number) { return n.toString().padStart(2, '0'); }
+  private pad2(n: number) { 
+    return n.toString().padStart(2, '0'); 
+  }
 
-  // Nota: Para ambientes productivos usa librerías de TZ (luxon/dayjs-tz). Aquí simplificamos.
   private offsetForTZ(tz: string): string {
-    // MVP: retornar '−05:00' para America/Mexico_City (horario estándar). Ajusta a '-06:00' si aplica.
-    // Puedes parametrizarlo si el cliente envía el offset.
     return '-05:00';
   }
 
   private jsDowToMaskDow(js: number): 0|1|2|3|4|5|6 {
-    return js as 0|1|2|3|4|5|6; // misma convención
+    return js as 0|1|2|3|4|5|6;
   }
 
-  private async insertNotification(userId: string, title: string, body: string) {
-    const { error } = await this.supa.client
+  private async insertNotification(userId: string, title: string, message: string) {
+    // Insertar notificación in-app
+    const { error } = await this.supa.adminClient
       .from('notifications')
-      .insert({ user_id: userId, title, body });
+      .insert({ 
+        user_id: userId, 
+        title, 
+        message,  
+        notification_type: 'reminder' 
+      });
+    
     if (error) throw new BadRequestException('Notification failed: ' + error.message);
+
+    // Enviar notificación push
+    try {
+      await this.pushSvc.sendPushNotification(userId, title, message, {
+        type: 'reminder',
+        timestamp: new Date().toISOString()
+      });
+    } catch (pushError) {
+      // Log el error pero no fallar si el push falla
+      console.error('Failed to send push notification:', pushError.message);
+    }
   }
 }
