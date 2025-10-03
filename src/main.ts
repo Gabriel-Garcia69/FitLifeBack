@@ -16,6 +16,8 @@ async function bootstrap() {
       'http://localhost:5500',    
       'http://localhost:5173',   
       'http://localhost:', 
+      'https://fittapp.life',
+      'https://www.fittapp.life',
 
     ],
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',

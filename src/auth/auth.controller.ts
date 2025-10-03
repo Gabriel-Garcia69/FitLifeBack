@@ -4,6 +4,8 @@ import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { ForgotPasswordDto } from './dto/forgot-password.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 import { JwtAuthGuard } from './guards/jwt.guard';
 import type { RequestWithUser } from '../common/interfaces/request-with-user.interface';
 
@@ -55,6 +57,45 @@ export class AuthController {
         success: true,
         message: 'Logout exitoso',
         data: result
+      };
+    } catch (error) {
+      return {
+        success: false,
+        message: error.message
+      };
+    }
+  }
+
+  @Post('forgot-password')
+  @UsePipes(new ValidationPipe({ whitelist: true }))
+  async forgotPassword(@Body() forgotPasswordDto: ForgotPasswordDto) {
+    try {
+      const result = await this.authService.forgotPassword(forgotPasswordDto.email);
+      return {
+        success: true,
+        message: result.message,
+        data: result.data
+      };
+    } catch (error) {
+      return {
+        success: false,
+        message: error.message
+      };
+    }
+  }
+
+  @Post('reset-password')
+  @UsePipes(new ValidationPipe({ whitelist: true }))
+  async resetPassword(@Body() resetPasswordDto: ResetPasswordDto) {
+    try {
+      const result = await this.authService.resetPassword(
+        resetPasswordDto.accessToken,
+        resetPasswordDto.newPassword
+      );
+      return {
+        success: true,
+        message: result.message,
+        data: result.data
       };
     } catch (error) {
       return {

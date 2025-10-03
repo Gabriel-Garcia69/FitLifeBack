@@ -93,6 +93,54 @@ export class AuthService {
     }
   }
 
+  async forgotPassword(email: string) {
+    try {
+      const { data, error } = await this.supabaseService.client.auth.resetPasswordForEmail(
+        email,
+        {
+          redirectTo: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/reset-password`,
+        }
+      );
+
+      if (error) {
+        throw new Error(`Error enviando email de recuperación: ${error.message}`);
+      }
+
+      return { 
+        message: 'Se ha enviado un email con instrucciones para recuperar tu contraseña',
+        data 
+      };
+    } catch (error) {
+      throw new Error(`Error en recuperación de contraseña: ${error.message}`);
+    }
+  }
+
+  async resetPassword(accessToken: string, newPassword: string) {
+    try {
+      const { data: { user }, error: verifyError } = 
+        await this.supabaseService.client.auth.getUser(accessToken);
+
+      if (verifyError || !user) {
+        throw new Error('Token inválido o expirado');
+      }
+
+      const { data, error } = await this.supabaseService.client.auth.updateUser({
+        password: newPassword
+      });
+
+      if (error) {
+        throw new Error(`Error actualizando contraseña: ${error.message}`);
+      }
+
+      return { 
+        message: 'Contraseña actualizada exitosamente',
+        data 
+      };
+    } catch (error) {
+      throw new Error(`Error reseteando contraseña: ${error.message}`);
+    }
+  }
+
   async getCurrentUser(user: User) {
     try {
       console.log('Usuario recibido en servicio:', user);
